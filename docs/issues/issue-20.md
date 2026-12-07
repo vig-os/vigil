@@ -2,7 +2,7 @@
 type: issue
 state: open
 created: 2026-10-09T14:07:47Z
-updated: 2026-12-01T03:21:25Z
+updated: 2026-12-07T06:43:06Z
 author: renovate[bot]
 author_url: https://github.com/renovate[bot]
 url: https://github.com/vig-os/vigil/issues/20
@@ -13,7 +13,7 @@ milestone: none
 projects: none
 parent: none
 children: none
-synced: 2026-12-01T18:46:14.040Z
+synced: 2026-12-07T11:03:40.130Z
 ---
 
 # [Issue 20]: [Dependency Dashboard](https://github.com/vig-os/vigil/issues/20)
@@ -37,7 +37,7 @@ The following updates have all been created. To force a retry/rebase of any, cli
  - [ ] <!-- rebase-branch=renovate/opentelemetry-rust-monorepo -->[build(cargo): update opentelemetry-rust monorepo to v0.33.1](../pull/94) (`opentelemetry`, `opentelemetry-appender-tracing`, `opentelemetry-proto`, `opentelemetry_sdk`)
  - [ ] <!-- rebase-branch=renovate/flate2-1.x-lockfile -->[build(cargo): update rust crate flate2 to v1.1.11](../pull/217)
  - [ ] <!-- rebase-branch=renovate/log-0.x-lockfile -->[build(cargo): update rust crate log to v0.4.35](../pull/170)
- - [ ] <!-- rebase-branch=renovate/serde_json-1.x-lockfile -->[build(cargo): update rust crate serde_json to v1.0.154](../pull/95)
+ - [ ] <!-- rebase-branch=renovate/serde_json-1.x-lockfile -->[build(cargo): update rust crate serde_json to v1.0.157](../pull/95)
  - [ ] <!-- rebase-branch=renovate/base64-0.x -->[build(cargo): update rust crate base64 to 0.23](../pull/97)
  - [ ] <!-- rebase-branch=renovate/getrandom-0.x -->[build(cargo): update rust crate getrandom to 0.4](../pull/98)
  - [ ] <!-- rebase-branch=renovate/proptest-1.x-lockfile -->[build(cargo): update rust crate proptest to v1.12.0](../pull/101)
@@ -61,7 +61,7 @@ The following updates have all been created. To force a retry/rebase of any, cli
  - `opentelemetry_sdk 0.33` → [Updates: `lock file @ 0.33.1`]
  - `opentelemetry-proto 0.33` → [Updates: `lock file @ 0.33.1`]
  - `serde 1`
- - `serde_json 1` → [Updates: `lock file @ 1.0.154`]
+ - `serde_json 1` → [Updates: `lock file @ 1.0.157`]
  - `rustix 1.1.5`
  - `opentelemetry-appender-tracing 0.33` → [Updates: `lock file @ 0.33.1`]
  - `tracing-opentelemetry 0.34`
