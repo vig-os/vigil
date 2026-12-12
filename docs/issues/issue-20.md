@@ -2,7 +2,7 @@
 type: issue
 state: open
 created: 2026-10-09T14:07:47Z
-updated: 2026-12-09T03:44:51Z
+updated: 2026-12-11T20:51:16Z
 author: renovate[bot]
 author_url: https://github.com/renovate[bot]
 url: https://github.com/vig-os/vigil/issues/20
@@ -13,7 +13,7 @@ milestone: none
 projects: none
 parent: none
 children: none
-synced: 2026-12-09T14:22:16.806Z
+synced: 2026-12-12T16:36:09.365Z
 ---
 
 # [Issue 20]: [Dependency Dashboard](https://github.com/vig-os/vigil/issues/20)
@@ -26,6 +26,7 @@ The following updates are currently rate-limited. To force their creation now, c
 
  - [ ] <!-- unlimit-branch=renovate/blake3-1.x-lockfile -->build(cargo): update rust crate blake3 to v1.8.9
  - [ ] <!-- unlimit-branch=renovate/serde-monorepo -->build(cargo): update rust crate serde to v1.0.230
+ - [ ] <!-- unlimit-branch=renovate/tokio-tracing-monorepo -->build(cargo): update rust crate tracing-core to v0.1.37
  - [ ] <!-- unlimit-branch=renovate/zeroize-1.x-lockfile -->build(cargo): update rust crate zeroize to v1.9.2
  - [ ] <!-- unlimit-branch=renovate/syn-3.x -->build(cargo): update rust crate syn to v3
  - [ ] <!-- create-all-rate-limited-prs -->🔐 **Create all rate-limited PRs at once** 🔐
@@ -67,7 +68,7 @@ The following updates have all been created. To force a retry/rebase of any, cli
  - `opentelemetry-appender-tracing 0.33` → [Updates: `lock file @ 0.33.1`]
  - `tracing-opentelemetry 0.34`
  - `tracing 0.1`
- - `tracing-core 0.1`
+ - `tracing-core 0.1` → [Updates: `lock file @ 0.1.37`]
  - `tracing-subscriber 0.3`
  - `tracing-log 0.2`
  - `rustix 1.1.5`
