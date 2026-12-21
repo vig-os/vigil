@@ -2,8 +2,9 @@
 # Customize in justfile.project. Bugs / missing tools: https://github.com/vig-os/devkit/issues
 
 # Self-polling devkit upgrade (#1296). Weekly (and on explicit dispatch) this
-# checks for a newer devkit release and, when found, runs the full-fidelity
-# `install.sh --force` upgrade — the .vig-os pin, the flake.lock `vigos` node and
+# checks for a newer devkit release — within the pinned MAJOR on the schedule;
+# only an explicit dispatch crosses a major (#2131) — and, when found, runs the
+# full-fidelity `install.sh --force` upgrade — the .vig-os pin, the flake.lock `vigos` node and
 # the full scaffold regeneration move together, with the commit made inside the
 # project shell so consumer hooks run — then opens the adoption PR. Renovate-style
 # pull: no devkit-side action at release time, no consumer registry, and no
@@ -31,11 +32,12 @@ on:  # yamllint disable-line rule:truthy
   # targets the right base itself.
   schedule:
     - cron: '0 6 * * 1'
-  # Explicit version (final or rc) — the release-train / lane-re-bump path.
+  # Explicit version (final or rc) — the release-train / lane-re-bump path, and
+  # the only way to cross a devkit major (#2131).
   workflow_dispatch:
     inputs:
       version:
-        description: 'Devkit version to adopt (final or rc, e.g. 1.5.0 or 1.5.0-rc1)'
+        description: 'Devkit version to adopt (final or rc, e.g. 1.5.0 or 1.5.0-rc1); the only way to cross a major'
         required: true
         type: string
 
@@ -46,14 +48,58 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The upgrade runs install.sh --docker in every mode but direnv, so it needs a
+  # container runtime: it takes the runner the #2045 container-mode gate
+  # resolved, like every other container lane, never vars.CI_RUNNER_SMALL raw.
+  resolve-toolchain:
+    name: Resolve toolchain
+    runs-on: ${{ (github.event.pull_request && (github.event.pull_request.head.repo.fork || github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04') || vars.CI_RUNNER_SMALL || vars.DEVKIT_CI_RESOLVE_RUNNER || 'ubuntu-26.04' }}
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      runners: ${{ steps.resolve.outputs.runners }}
+      runner-sources: ${{ steps.resolve.outputs.runner-sources }}
+      runner-json: ${{ steps.resolve.outputs.runner-json }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # The branch the upgrade rewrites, not the default branch: its
+          # DEVKIT_MODE and opt-in decide the upgrade's runner. Retargeted to
+          # `main` at scaffold time for a trunk repo, like the upgrade's own.
+          ref: dev
+          persist-credentials: false
+          sparse-checkout: |
+            .vig-os
+            .github/actions/resolve-toolchain
+          sparse-checkout-cone-mode: false
+          # Own path: on a persistent runner the sparse clone must not occupy the
+          # shared workspace root later jobs reuse (#1860).
+          path: .devkit-resolve
+
+      - name: Resolve toolchain
+        id: resolve
+        uses: ./.devkit-resolve/.github/actions/resolve-toolchain
+        with:
+          runner-small: ${{ vars.CI_RUNNER_SMALL }}
+          runner-large: ${{ vars.CI_RUNNER_LARGE }}
+          runner-xlarge: ${{ vars.CI_RUNNER_XLARGE }}
+          legacy-resolve-runner: ${{ vars.DEVKIT_CI_RESOLVE_RUNNER }}
+          working-directory: .devkit-resolve
+          registry-token: ${{ secrets.GHCR_PULL_TOKEN || github.token }}
+          registry-username: ${{ github.actor }}
+
   upgrade:
     name: Adopt newer devkit
-    runs-on: ubuntu-latest
+    needs: [resolve-toolchain]
+    runs-on: ${{ fromJSON(needs.resolve-toolchain.outputs.runners).small }}
     timeout-minutes: 30
     permissions:
       # The branch and PR are created with the minted App token (a dedicated
       # identity, so the PR triggers CI); the default token stays read-only
-      # for the public releases/latest query.
+      # for the public release-list query.
       contents: read
     outputs:
       # Consumed by the `report` job (#1530) so a failure alert can name the
@@ -108,33 +154,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Prerelease-aware semver compare: returns 0 (true) when $1 >= $2,
-          # treating a prerelease (X.Y.Z-rc1) as LOWER than its release (X.Y.Z).
-          # Load-bearing for the "current or ahead" no-op: a consumer on an rc of
-          # a newer train must never be downgraded to the older final.
-          version_ge() {
-            local a="$1" b="$2"
-            local acore="${a%%-*}" bcore="${b%%-*}"
-            local apre="" bpre=""
-            [ "$a" != "$acore" ] && apre="${a#*-}"
-            [ "$b" != "$bcore" ] && bpre="${b#*-}"
-            local i ai bi
-            local -a av bv
-            IFS='.' read -ra av <<< "$acore"
-            IFS='.' read -ra bv <<< "$bcore"
-            for i in 0 1 2; do
-              ai="${av[$i]:-0}"; bi="${bv[$i]:-0}"
-              if [ "$ai" -gt "$bi" ]; then return 0; fi
-              if [ "$ai" -lt "$bi" ]; then return 1; fi
-            done
-            # Equal cores: release > prerelease; prerelease compared lexically.
-            if [ -z "$apre" ] && [ -z "$bpre" ]; then return 0; fi
-            if [ -z "$apre" ]; then return 0; fi
-            if [ -z "$bpre" ]; then return 1; fi
-            [ "$apre" = "$bpre" ] && return 0
-            [ "$(printf '%s\n%s\n' "$apre" "$bpre" | LC_ALL=C sort | head -n1)" = "$bpre" ]
-          }
-
           CURRENT="$(sed -n 's/^DEVKIT_VERSION=//p' .vig-os | head -n1)"
           if [ -z "$CURRENT" ]; then
             echo "::error::.vig-os has no DEVKIT_VERSION pin."
@@ -144,6 +163,9 @@ jobs:
           # names the pin the repo is stuck on (#1530).
           echo "current=${CURRENT}" >> "$GITHUB_OUTPUT"
 
+          # The version decision lives in the managed helper (#2131): it emits
+          # proceed / target / train / branch-suffix / major-crossing, logs to
+          # stderr, and fails closed on any malformed version.
           if [ "$EVENT_NAME" = "schedule" ]; then
             # Opt-out knob: gates the schedule path only. Empty (default) or any
             # value other than the literal `false` keeps auto-upgrade enabled.
@@ -153,37 +175,20 @@ jobs:
               echo "proceed=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            # releases/latest excludes prereleases and drafts by construction, so
-            # cron never proposes an rc.
-            TARGET="$(gh api repos/vig-os/devkit/releases/latest --jq .tag_name | sed 's/^v//')"
+            # Every release, not the `latest` endpoint: that is the newest of
+            # ANY major, and a new major must never arrive as a scheduled PR.
+            # The helper keeps the newest non-draft, non-prerelease release
+            # within the pin's major, so cron never proposes an rc either.
+            gh api --paginate --slurp 'repos/vig-os/devkit/releases?per_page=100' \
+              > "$RUNNER_TEMP/devkit-releases.json"
+            bash .github/scripts/devkit-upgrade-target.sh schedule "$CURRENT" \
+              < "$RUNNER_TEMP/devkit-releases.json" >> "$GITHUB_OUTPUT"
           else
-            TARGET="${DISPATCH_VERSION#v}"
+            # An explicit version is adopted as given; it is the only way to
+            # cross a major, and the helper flags that crossing.
+            bash .github/scripts/devkit-upgrade-target.sh dispatch "$CURRENT" "$DISPATCH_VERSION" \
+              >> "$GITHUB_OUTPUT"
           fi
-
-          # Validate the resolved version (defence-in-depth: TARGET flows into
-          # later shell / gh / git commands). A strict semver shape also rejects
-          # any hostile dispatch input before it can reach those sinks.
-          if ! printf '%s' "$TARGET" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "::error::Refusing to act on malformed target version: '${TARGET}'."
-            exit 1
-          fi
-
-          if [ "$EVENT_NAME" = "schedule" ] && version_ge "$CURRENT" "$TARGET"; then
-            echo "Current pin ${CURRENT} is at or ahead of latest ${TARGET}; no-op."
-            echo "proceed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # The adoption branch keys on the TRAIN (prerelease stripped) so
-          # rc1 -> rc2 -> final within a train reuse the same branch/PR; the
-          # commit + PR title carry the exact installed version.
-          TRAIN="${TARGET%%-*}"
-          {
-            echo "proceed=true"
-            echo "target=${TARGET}"
-            echo "train=${TRAIN}"
-            echo "branch-suffix=$(echo "${TRAIN}" | tr '.' '-')"
-          } >> "$GITHUB_OUTPUT"
 
       - name: Create the upgrade branch
         id: branch
@@ -211,6 +216,11 @@ jobs:
       # into the IMAGE's nix.conf, where any container-run foreign flake could
       # redirect the substituters. Here it is per-runner, in a job that
       # evaluates this repo's flake and nothing else.
+      #
+      # The network bounds (connect-timeout, stalled-download-timeout,
+      # download-attempts) fail a stalled substituter transfer instead of
+      # hanging the job (#2010); their rationale lives at the same settings in
+      # setup-devkit-toolchain's installer step.
       - name: Install Nix
         if: steps.resolve.outputs.proceed == 'true'
         uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24  # v31.11.1
@@ -220,12 +230,25 @@ jobs:
             accept-flake-config = true
             extra-substituters = https://vig-os.cachix.org
             extra-trusted-public-keys = vig-os.cachix.org-1:yoOYRi3bvnM6ThxO0joLt7vtzhTfkq3r6jykeUMg7Bk=
+            connect-timeout = 15
+            stalled-download-timeout = 60
+            download-attempts = 3
 
       - name: Run the devkit upgrade (install.sh --force)
         id: upgrade
         if: steps.resolve.outputs.proceed == 'true'
         env:
+          DEVKIT_UPGRADE_CONTEXT: '1'
+          DEVKIT_UPGRADE_CI_RUNNER_SMALL: ${{ vars.CI_RUNNER_SMALL }}
+          DEVKIT_UPGRADE_CI_RUNNER_LARGE: ${{ vars.CI_RUNNER_LARGE }}
+          DEVKIT_UPGRADE_CI_RUNNER_XLARGE: ${{ vars.CI_RUNNER_XLARGE }}
+          DEVKIT_UPGRADE_LEGACY_RESOLVE_RUNNER: ${{ vars.DEVKIT_CI_RESOLVE_RUNNER }}
+          DEVKIT_UPGRADE_REPO_PRIVATE: ${{ github.event.repository.private }}
           TARGET: ${{ steps.resolve.outputs.target }}
+          # Authenticated github: flake fetches (an anonymous fetch shares the
+          # runner IP's API rate limit); never echoed.
+          NIX_CONFIG: |
+            access-tokens = github.com=${{ github.token }}
         run: |
           set -euo pipefail
           # docker is present on ubuntu-latest (install.sh auto-detects it); nix
@@ -244,8 +267,18 @@ jobs:
           # main changes code executing here with contents: write. No main
           # fallback: the resolve step above admits only X.Y.Z[-pre] versions,
           # and every devkit tag of that shape carries a root-level install.sh.
+          #
+          # direnv mode is container-free (#1871): the runtime flag is dropped and
+          # the target's install.sh runs the scaffold on the runner from the
+          # pinned flake source via the nix installed above. The mode comes from
+          # the checked-out manifest (install.sh resolves the same value). A
+          # target older than #1871 still insists on a container runtime.
+          RUNTIME_FLAG=(--docker)
+          if grep -qE '^DEVKIT_MODE=direnv[[:space:]]*$' .vig-os; then
+            RUNTIME_FLAG=()
+          fi
           curl -sSfL "https://raw.githubusercontent.com/vig-os/devkit/refs/tags/${TARGET}/install.sh" \
-            | bash -s -- --force --version "$TARGET" --skip-preflight --docker . \
+            | bash -s -- --force --version "$TARGET" --skip-preflight ${RUNTIME_FLAG[@]+"${RUNTIME_FLAG[@]}"} . \
             | tee "$RUNNER_TEMP/install.log"
           # Surface the flake-input advance outcome (#1497): install.sh prints
           # exactly one plain `flake-bump:` line per run — advanced, or skipped
@@ -256,6 +289,16 @@ jobs:
           echo "flake-bump=${FLAKE_BUMP}" >> "$GITHUB_OUTPUT"
           if [ -n "$FLAKE_BUMP" ]; then
             echo "- ${FLAKE_BUMP}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # Separate migration channel: pre-N workflows deliberately ignore it.
+          CI_RUNNER_MIGRATION="$(grep -E '^ci-runner-migration:' "$RUNNER_TEMP/install.log" || true)"
+          {
+            echo "ci-runner-migration<<DEVKIT_EOF"
+            if [ -n "$CI_RUNNER_MIGRATION" ]; then printf '%s\n' "$CI_RUNNER_MIGRATION"; fi
+            echo "DEVKIT_EOF"
+          } >> "$GITHUB_OUTPUT"
+          if [ -n "$CI_RUNNER_MIGRATION" ]; then
+            printf '\n### CI runner migration\n\n%s\n' "$CI_RUNNER_MIGRATION" >> "$GITHUB_STEP_SUMMARY"
           fi
           # Known-bad blocks in a PRESERVED config (#1652): the scaffold cannot
           # rewrite a consumer-owned file (#878), so a hook fix never reaches
@@ -309,6 +352,10 @@ jobs:
         if: steps.resolve.outputs.proceed == 'true'
         env:
           TARGET: ${{ steps.resolve.outputs.target }}
+          # Authenticated github: flake fetches (an anonymous fetch shares the
+          # runner IP's API rate limit); never echoed.
+          NIX_CONFIG: |
+            access-tokens = github.com=${{ github.token }}
           # Commit identity (configurable via repo variables). Must not match
           # .github/agent-blocklist.toml — the default avoids github-actions[bot]
           # and any AI-agent fingerprint.
@@ -407,9 +454,12 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TARGET: ${{ steps.resolve.outputs.target }}
           BRANCH: ${{ steps.branch.outputs.name }}
+          CURRENT: ${{ steps.resolve.outputs.current }}
+          MAJOR_CROSSING: ${{ steps.resolve.outputs.major-crossing }}
           FLAKE_BUMP: ${{ steps.upgrade.outputs.flake-bump }}
           HOOK_DRIFT: ${{ steps.upgrade.outputs.hook-drift }}
           HOOK_RECONCILE: ${{ steps.upgrade.outputs.hook-reconcile }}
+          CI_RUNNER_MIGRATION: ${{ steps.upgrade.outputs.ci-runner-migration }}
           # PR base per workflow model (retargeted dev -> main at scaffold time).
           BASE: dev
         run: |
@@ -419,6 +469,11 @@ jobs:
           # stranded-issue cleanup this replaced was #1347).
           TITLE="chore: adopt devkit ${TARGET}"
           BODY="$(printf 'Automated devkit upgrade to %s via install.sh --force.\n\nReview the scaffold + flake.lock diff and merge. Release notes: https://github.com/vig-os/devkit/releases/tag/%s\n' "$TARGET" "$TARGET")"
+          # A dispatched major crossing (#2131): breaking changes ride along, so
+          # the reviewer is told before the scaffold diff.
+          if [ "$MAJOR_CROSSING" = "true" ]; then
+            BODY="$(printf '%s\n**Major version crossing** — this adoption moves devkit from %s to %s (explicit dispatch; scheduled runs stay within the current major). Read the release notes and MIGRATION.md for the breaking changes before merging.\n' "$BODY" "$CURRENT" "$TARGET")"
+          fi
           # The flake-input outcome (#1497): a skipped advance is a decision
           # the consumer makes, not a silent no-op — put it where they review.
           if [ -n "$FLAKE_BUMP" ]; then
@@ -436,6 +491,9 @@ jobs:
           # shellcheck disable=SC2016  # backticks are literal Markdown code spans, not command substitution
           if [ -n "$HOOK_RECONCILE" ]; then
             BODY="$(printf '%s\n**Preserved hook config reconciled** — the upgrade rewrote `.pre-commit-config.yaml`; review the hunk (see MIGRATION.md):\n\n```\n%s\n```\n' "$BODY" "$HOOK_RECONCILE")"
+          fi
+          if [ -n "$CI_RUNNER_MIGRATION" ]; then
+            BODY="$(printf '%s\n\n### CI runner migration\n\n%s\n' "$BODY" "$CI_RUNNER_MIGRATION")"
           fi
           if gh pr view "$BRANCH" --json number >/dev/null 2>&1; then
             gh pr edit "$BRANCH" --title "$TITLE" --body "$BODY"
@@ -460,12 +518,13 @@ jobs:
   # `needs.upgrade.result` also reports nothing for a cancelled run.
   report:
     name: Report upgrade outcome
-    needs: upgrade
+    needs: [resolve-toolchain, upgrade]
     # The !cancelled() is load-bearing: a job-level `if` without a status-check
     # function gets an implicit success() gate, which would skip this job on
-    # exactly the failed runs it exists to report.
-    if: ${{ !cancelled() && (needs.upgrade.result == 'failure' || needs.upgrade.result == 'success') }}
-    runs-on: ubuntu-latest
+    # exactly the failed runs it exists to report. A failed resolve-toolchain
+    # job (e.g. an invalid .vig-os key) skips the upgrade, so it reports too.
+    if: ${{ !cancelled() && (needs.upgrade.result == 'failure' || needs.upgrade.result == 'success' || needs.resolve-toolchain.result == 'failure') }}
+    runs-on: ${{ (github.event.pull_request && (github.event.pull_request.head.repo.fork || github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-26.04') || vars.CI_RUNNER_SMALL || 'ubuntu-26.04' }}
     timeout-minutes: 10
     permissions:
       # Reads this run's own step conclusions to name the failing step; the
@@ -490,7 +549,7 @@ jobs:
           permission-issues: write
 
       - name: File or update the upgrade-failure issue
-        if: needs.upgrade.result == 'failure'
+        if: needs.upgrade.result == 'failure' || needs.resolve-toolchain.result == 'failure'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ steps.issues-token.outputs.token }}
