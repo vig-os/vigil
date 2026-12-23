@@ -2,7 +2,7 @@
 type: issue
 state: open
 created: 2026-10-09T14:07:47Z
-updated: 2026-12-18T20:04:55Z
+updated: 2026-12-22T11:58:40Z
 author: renovate[bot]
 author_url: https://github.com/renovate[bot]
 url: https://github.com/vig-os/vigil/issues/20
@@ -13,7 +13,7 @@ milestone: none
 projects: none
 parent: none
 children: none
-synced: 2026-12-19T07:31:33.515Z
+synced: 2026-12-23T08:25:00.312Z
 ---
 
 # [Issue 20]: [Dependency Dashboard](https://github.com/vig-os/vigil/issues/20)
@@ -25,6 +25,7 @@ This issue lists Renovate updates and detected dependencies. Read the [Dependenc
 The following updates are currently rate-limited. To force their creation now, click on a checkbox below.
 
  - [ ] <!-- unlimit-branch=renovate/blake3-1.x-lockfile -->build(cargo): update rust crate blake3 to v1.8.9
+ - [ ] <!-- unlimit-branch=renovate/rustix-1.x-lockfile -->build(cargo): update rust crate rustix to v1.1.7
  - [ ] <!-- unlimit-branch=renovate/serde-monorepo -->build(cargo): update rust crate serde to v1.0.230
  - [ ] <!-- unlimit-branch=renovate/zeroize-1.x-lockfile -->build(cargo): update rust crate zeroize to v1.9.2
  - [ ] <!-- unlimit-branch=renovate/tokio-tracing-monorepo -->build(cargo): update tokio-tracing monorepo (`tracing`, `tracing-core`, `tracing-subscriber`)
@@ -64,14 +65,14 @@ The following updates have all been created. To force a retry/rebase of any, cli
  - `opentelemetry-proto 0.33` → [Updates: `lock file @ 0.33.1`]
  - `serde 1` → [Updates: `lock file @ 1.0.230`]
  - `serde_json 1` → [Updates: `lock file @ 1.0.157`]
- - `rustix 1.1.5`
+ - `rustix 1.1.5` → [Updates: `lock file @ 1.1.7`]
  - `opentelemetry-appender-tracing 0.33` → [Updates: `lock file @ 0.33.1`]
  - `tracing-opentelemetry 0.34`
  - `tracing 0.1` → [Updates: `lock file @ 0.1.45`]
  - `tracing-core 0.1` → [Updates: `lock file @ 0.1.37`]
  - `tracing-subscriber 0.3` → [Updates: `lock file @ 0.3.24`]
  - `tracing-log 0.2`
- - `rustix 1.1.5`
+ - `rustix 1.1.5` → [Updates: `lock file @ 1.1.7`]
  - `allocation-counter 0.8.1`
  - `flate2 1` → [Updates: `lock file @ 1.1.11`]
  - `criterion 0.8.2`
@@ -143,5 +144,9 @@ The following updates have all been created. To force a retry/rebase of any, cli
 ---
 
 - [ ] <!-- manual job -->Check this box to trigger a request for Renovate to run again on this repository
-
+> [!IMPORTANT]
+Mend-hosted Renovate will be moving to a proxy for Maven Central in early 2027.
+>
+>Learn more [about why we're making the change, and the dates we're currently targeting in the announcement thread](https://redirect.github.com/renovatebot/renovate/discussions/48599).
+<hr>
 
