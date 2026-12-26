@@ -2,7 +2,7 @@
 type: issue
 state: open
 created: 2026-10-09T14:07:47Z
-updated: 2026-12-22T11:58:40Z
+updated: 2026-12-26T06:54:14Z
 author: renovate[bot]
 author_url: https://github.com/renovate[bot]
 url: https://github.com/vig-os/vigil/issues/20
@@ -13,7 +13,7 @@ milestone: none
 projects: none
 parent: none
 children: none
-synced: 2026-12-23T08:25:00.312Z
+synced: 2026-12-26T08:15:34.859Z
 ---
 
 # [Issue 20]: [Dependency Dashboard](https://github.com/vig-os/vigil/issues/20)
@@ -25,6 +25,7 @@ This issue lists Renovate updates and detected dependencies. Read the [Dependenc
 The following updates are currently rate-limited. To force their creation now, click on a checkbox below.
 
  - [ ] <!-- unlimit-branch=renovate/blake3-1.x-lockfile -->build(cargo): update rust crate blake3 to v1.8.9
+ - [ ] <!-- unlimit-branch=renovate/proc-macro2-1.x-lockfile -->build(cargo): update rust crate proc-macro2 to v1.0.109
  - [ ] <!-- unlimit-branch=renovate/rustix-1.x-lockfile -->build(cargo): update rust crate rustix to v1.1.7
  - [ ] <!-- unlimit-branch=renovate/serde-monorepo -->build(cargo): update rust crate serde to v1.0.230
  - [ ] <!-- unlimit-branch=renovate/zeroize-1.x-lockfile -->build(cargo): update rust crate zeroize to v1.9.2
@@ -79,7 +80,7 @@ The following updates have all been created. To force a retry/rebase of any, cli
  - `proptest 1` → [Updates: `lock file @ 1.12.0`]
  - `log 0.4` → [Updates: `lock file @ 0.4.35`]
  - `syn 2` → [Updates: `3`]
- - `proc-macro2 1`
+ - `proc-macro2 1` → [Updates: `lock file @ 1.0.109`]
 
 </details>
 
